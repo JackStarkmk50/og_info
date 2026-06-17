@@ -9,7 +9,7 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#0F1117' },
+          contentStyle: { backgroundColor: '#080C14' },
           animation: 'slide_from_right',
         }}
       >

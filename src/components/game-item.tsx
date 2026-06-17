@@ -13,7 +13,7 @@ export default function GameItem({ title, coverUrl, onDelete }: Props) {
   return (
     <View className="w-[31%] mb-4">
       {/* Cover Image Container */}
-      <View className="relative bg-[#1A1D27] border border-[#2A2D37] rounded-xl overflow-hidden aspect-[2/3] w-full">
+      <View className="relative rounded-xl overflow-hidden aspect-[2/3] w-full" style={{ backgroundColor: '#111722', borderWidth: 1, borderColor: '#1E2A3A' }}>
         {coverUrl ? (
           <Image
             source={{ uri: coverUrl }}

@@ -45,11 +45,15 @@ type Game = {
   coverUrl?: string;
 };
 
-const platforms: { key: 'ps4' | 'ps5' | 'pc'; label: string; emoji: string; color: string }[] = [
-  { key: 'ps4', label: 'PS4', emoji: '🎮', color: '#3B82F6' },
-  { key: 'ps5', label: 'PS5', emoji: '🕹️', color: '#8B5CF6' },
-  { key: 'pc', label: 'PC', emoji: '🖥️', color: '#10B981' },
+const platforms: { key: 'ps4' | 'ps5' | 'pc'; label: string; icon: string; color: string }[] = [
+  { key: 'ps4', label: 'PS4', icon: 'game-controller-outline', color: '#3B82F6' },
+  { key: 'ps5', label: 'PS5', icon: 'game-controller',         color: '#8B5CF6' },
+  { key: 'pc',  label: 'PC',  icon: 'desktop-outline',         color: '#10B981' },
 ];
+
+const SHEET_BG = '#0D1520';
+const INPUT_BG = '#111722';
+const BORDER   = '#1E2A3A';
 
 export default function SlotDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -58,13 +62,11 @@ export default function SlotDetailScreen() {
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Add game modal
   const [modalVisible, setModalVisible] = useState(false);
   const [newGameTitle, setNewGameTitle] = useState('');
   const [newGameImage, setNewGameImage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Edit slot modal
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editName, setEditName] = useState('');
   const [editGroup, setEditGroup] = useState('');
@@ -74,7 +76,6 @@ export default function SlotDetailScreen() {
   useEffect(() => {
     if (!id) return;
 
-    // Subscribe to slot data in real-time
     const unsubscribeSlot = onSnapshot(doc(db, 'slots', id), (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.data() as SlotData;
@@ -88,18 +89,11 @@ export default function SlotDetailScreen() {
       }
     });
 
-    // Subscribe to games list
-    const gamesQuery = query(
-      collection(db, 'slots', id, 'games'),
-      orderBy('addedAt', 'desc')
-    );
+    const gamesQuery = query(collection(db, 'slots', id, 'games'), orderBy('addedAt', 'desc'));
     const unsubscribeGames = onSnapshot(
       gamesQuery,
       (snapshot) => {
-        const data = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...d.data(),
-        })) as Game[];
+        const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() })) as Game[];
         setGames(data);
         setLoading(false);
       },
@@ -109,10 +103,7 @@ export default function SlotDetailScreen() {
       }
     );
 
-    return () => {
-      unsubscribeSlot();
-      unsubscribeGames();
-    };
+    return () => { unsubscribeSlot(); unsubscribeGames(); };
   }, [id]);
 
   const pickImage = async () => {
@@ -122,40 +113,25 @@ export default function SlotDetailScreen() {
       quality: 0.4,
       base64: true,
     });
-
     if (!result.canceled && result.assets[0]) {
       const base64Data = result.assets[0].base64;
-      if (base64Data) {
-        setNewGameImage(`data:image/jpeg;base64,${base64Data}`);
-      } else {
-        setNewGameImage(result.assets[0].uri);
-      }
+      setNewGameImage(base64Data ? `data:image/jpeg;base64,${base64Data}` : result.assets[0].uri);
     }
   };
 
   const handleAddGame = async () => {
     const title = newGameTitle.trim();
-    if (!title) {
-      Alert.alert('Missing Title', 'Please enter a game title.');
-      return;
-    }
+    if (!title) { Alert.alert('Missing Title', 'Please enter a game title.'); return; }
     if (!id) return;
-
     setSaving(true);
     try {
-      // Add game document directly with base64 image
       await addDoc(collection(db, 'slots', id, 'games'), {
         title,
         coverUrl: newGameImage || null,
         addedAt: serverTimestamp(),
         addedBy: 'staff',
       });
-
-      // Update count
-      await updateDoc(doc(db, 'slots', id), {
-        gameCount: increment(1),
-      });
-
+      await updateDoc(doc(db, 'slots', id), { gameCount: increment(1) });
       setNewGameTitle('');
       setNewGameImage(null);
       setModalVisible(false);
@@ -168,18 +144,13 @@ export default function SlotDetailScreen() {
 
   const handleUpdateSlot = async () => {
     const trimmedName = editName.trim();
-    const trimmedGroup = editGroup.trim() || 'General';
-    if (!trimmedName) {
-      Alert.alert('Missing Name', 'Please enter a station name.');
-      return;
-    }
+    if (!trimmedName) { Alert.alert('Missing Name', 'Please enter a station name.'); return; }
     if (!id) return;
-
     setUpdatingSlot(true);
     try {
       await updateDoc(doc(db, 'slots', id), {
         name: trimmedName,
-        group: trimmedGroup,
+        group: editGroup.trim() || 'General',
         platform: editPlatform,
       });
       setEditModalVisible(false);
@@ -192,17 +163,15 @@ export default function SlotDetailScreen() {
 
   const handleDeleteGame = async (gameId: string) => {
     if (!id) return;
-    Alert.alert('Delete Game', 'Are you sure you want to remove this game?', [
+    Alert.alert('Remove Game', 'Remove this game from the library?', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Delete',
+        text: 'Remove',
         style: 'destructive',
         onPress: async () => {
           try {
             await deleteDoc(doc(db, 'slots', id, 'games', gameId));
-            await updateDoc(doc(db, 'slots', id), {
-              gameCount: increment(-1),
-            });
+            await updateDoc(doc(db, 'slots', id), { gameCount: increment(-1) });
           } catch (error: any) {
             Alert.alert('Error', error.message);
           }
@@ -211,69 +180,110 @@ export default function SlotDetailScreen() {
     ]);
   };
 
-  const renderEmpty = () => (
-    <View className="items-center py-16">
-      <Text className="text-4xl mb-3">📀</Text>
-      <Text className="text-white font-bold text-base mb-1">No Games Yet</Text>
-      <Text className="text-slate-400 text-sm text-center px-8">
-        Tap the + button to add games to this station
-      </Text>
-    </View>
-  );
-
   if (loading) {
     return (
-      <View className="flex-1 bg-[#0F1117] items-center justify-center">
+      <View className="flex-1 items-center justify-center" style={{ backgroundColor: '#080C14' }}>
         <ActivityIndicator size="large" color="#3B82F6" />
       </View>
     );
   }
 
+  const activeCfg = platforms.find((p) => p.key === (slot?.platform ?? 'ps5'))!;
+
   return (
-    <View className="flex-1 bg-[#0F1117]">
+    <View className="flex-1" style={{ backgroundColor: '#080C14' }}>
       <SafeAreaView className="flex-1" edges={['top']}>
-        {/* Header */}
-        <View className="flex-row items-center px-5 pt-3 pb-4">
+
+        {/* ── Header ── */}
+        <View
+          className="flex-row items-center px-4 pt-3 pb-4"
+          style={{ borderBottomWidth: 1, borderBottomColor: '#1A2335' }}
+        >
           <Pressable
             onPress={() => router.back()}
-            className="p-2 -ml-2 rounded-xl active:bg-white/5"
+            className="rounded-xl p-2 -ml-1 mr-2 active:bg-white/5"
             hitSlop={8}
           >
-            <Ionicons name="chevron-back" size={24} color="#fff" />
+            <Ionicons name="chevron-back" size={22} color="#EDF2FF" />
           </Pressable>
-          
-          <View className="flex-1 ml-2 mr-2">
-            <Text className="text-white text-xl font-bold" numberOfLines={1}>
+
+          <View className="flex-1 mr-3">
+            <Text className="font-bold text-lg tracking-tight" style={{ color: '#EDF2FF' }} numberOfLines={1}>
               {slot?.name || 'Station'}
             </Text>
-            <Text className="text-slate-400 text-xs mt-0.5" numberOfLines={1}>
-              📍 {slot?.group || 'General'}
-            </Text>
+            <View className="flex-row items-center mt-0.5">
+              <Ionicons name="location-outline" size={11} color="#3B5070" />
+              <Text className="text-xs ml-1" style={{ color: '#3B5070' }} numberOfLines={1}>
+                {slot?.group || 'General'}
+              </Text>
+            </View>
           </View>
-          
-          {/* Edit Slot Info Button */}
+
           <Pressable
             onPress={() => setEditModalVisible(true)}
-            className="p-2 rounded-xl bg-[#1A1D27] border border-[#2A2D37] active:bg-[#3B82F6]/20 mr-2"
+            className="rounded-xl p-2 mr-2 active:opacity-70"
+            style={{ backgroundColor: '#111722', borderWidth: 1, borderColor: BORDER }}
             hitSlop={8}
           >
-            <Ionicons name="pencil" size={18} color="#3B82F6" />
+            <Ionicons name="pencil" size={16} color="#3B82F6" />
           </Pressable>
 
           {slot?.platform && <PlatformBadge platform={slot.platform} size="md" />}
         </View>
 
-        {/* Stats */}
-        <View className="px-5 mb-4">
-          <View className="bg-[#1A1D27] border border-[#2A2D37] rounded-xl px-4 py-3 flex-row items-center">
-            <Ionicons name="disc-outline" size={16} color="#3B82F6" />
-            <Text className="text-white font-semibold text-sm ml-2">
-              {games.length} {games.length === 1 ? 'game' : 'games'} installed
-            </Text>
+        {/* ── Stats bar ── */}
+        <View className="px-5 pt-4 pb-2">
+          <View
+            className="flex-row rounded-2xl overflow-hidden"
+            style={{ backgroundColor: '#111722', borderWidth: 1, borderColor: BORDER }}
+          >
+            <View
+              className="flex-1 flex-row items-center px-4 py-3"
+              style={{ borderRightWidth: 1, borderRightColor: BORDER }}
+            >
+              <View
+                className="w-7 h-7 rounded-lg items-center justify-center mr-2.5"
+                style={{ backgroundColor: activeCfg.color + '18' }}
+              >
+                <Ionicons name={activeCfg.icon as any} size={14} color={activeCfg.color} />
+              </View>
+              <View>
+                <Text className="font-bold text-sm" style={{ color: '#EDF2FF' }}>
+                  {activeCfg.label}
+                </Text>
+                <Text className="text-[10px]" style={{ color: '#3B5070' }}>Platform</Text>
+              </View>
+            </View>
+            <View className="flex-1 flex-row items-center px-4 py-3">
+              <View
+                className="w-7 h-7 rounded-lg items-center justify-center mr-2.5"
+                style={{ backgroundColor: '#3B82F618' }}
+              >
+                <Ionicons name="disc-outline" size={14} color="#3B82F6" />
+              </View>
+              <View>
+                <Text className="font-bold text-sm" style={{ color: '#EDF2FF' }}>
+                  {games.length}
+                </Text>
+                <Text className="text-[10px]" style={{ color: '#3B5070' }}>
+                  {games.length === 1 ? 'Game' : 'Games'}
+                </Text>
+              </View>
+            </View>
           </View>
         </View>
 
-        {/* Games List (3 columns) */}
+        {/* ── Section label ── */}
+        <View className="px-5 pt-5 pb-2">
+          <Text
+            className="text-[10px] font-bold uppercase tracking-[2px]"
+            style={{ color: '#3B5070' }}
+          >
+            Game Library
+          </Text>
+        </View>
+
+        {/* ── Games grid ── */}
         <FlatList
           data={games}
           keyExtractor={(item) => item.id}
@@ -287,20 +297,36 @@ export default function SlotDetailScreen() {
               onDelete={() => handleDeleteGame(item.id)}
             />
           )}
-          ListEmptyComponent={renderEmpty}
+          ListEmptyComponent={() => (
+            <View className="items-center py-16">
+              <View
+                className="w-16 h-16 rounded-full items-center justify-center mb-4"
+                style={{ backgroundColor: '#111722', borderWidth: 1, borderColor: BORDER }}
+              >
+                <Ionicons name="disc-outline" size={28} color="#253045" />
+              </View>
+              <Text className="font-bold text-base mb-1" style={{ color: '#EDF2FF' }}>
+                No Games Yet
+              </Text>
+              <Text className="text-sm text-center px-8" style={{ color: '#3B5070' }}>
+                Tap the + button to add games to this station
+              </Text>
+            </View>
+          )}
           showsVerticalScrollIndicator={false}
         />
 
-        {/* FAB - Add Game */}
+        {/* ── FAB ── */}
         <View className="absolute bottom-6 right-5">
           <Pressable
             onPress={() => setModalVisible(true)}
-            className="bg-[#3B82F6] w-14 h-14 rounded-full items-center justify-center active:scale-95"
+            className="w-14 h-14 rounded-full items-center justify-center active:scale-95"
             style={{
+              backgroundColor: '#3B82F6',
               shadowColor: '#3B82F6',
               shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.3,
-              shadowRadius: 8,
+              shadowOpacity: 0.4,
+              shadowRadius: 12,
               elevation: 8,
             }}
           >
@@ -309,7 +335,7 @@ export default function SlotDetailScreen() {
         </View>
       </SafeAreaView>
 
-      {/* Edit Slot Modal */}
+      {/* ── Edit Slot Modal ── */}
       <Modal
         visible={editModalVisible}
         animationType="slide"
@@ -320,57 +346,86 @@ export default function SlotDetailScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           className="flex-1 justify-end"
         >
-          <View className="bg-[#0F1117] border-t border-[#2A2D37] rounded-t-3xl px-6 pt-6 pb-10">
-            {/* Handle */}
-            <View className="w-10 h-1 bg-[#2A2D37] rounded-full self-center mb-5" />
-
-            <Text className="text-white text-lg font-bold mb-5">Edit Station Details</Text>
-
-            {/* Station Name */}
-            <Text className="text-slate-300 text-sm font-semibold mb-2">Station Name</Text>
-            <TextInput
-              value={editName}
-              onChangeText={setEditName}
-              placeholder="e.g. Station 1"
-              placeholderTextColor="#4A4D5A"
-              className="bg-[#1A1D27] border border-[#2A2D37] text-white rounded-xl px-4 py-3.5 text-base mb-4"
+          <View
+            className="rounded-t-3xl px-6 pt-5 pb-10"
+            style={{ backgroundColor: SHEET_BG, borderTopWidth: 1, borderTopColor: BORDER }}
+          >
+            <View
+              className="w-10 h-1 rounded-full self-center mb-5"
+              style={{ backgroundColor: BORDER }}
             />
+            <Text className="font-bold text-lg mb-6" style={{ color: '#EDF2FF' }}>
+              Edit Station
+            </Text>
 
-            {/* Group Name */}
-            <Text className="text-slate-300 text-sm font-semibold mb-2">Group Section (Zone)</Text>
-            <TextInput
-              value={editGroup}
-              onChangeText={setEditGroup}
-              placeholder="e.g. VIP Room, Main Hall"
-              placeholderTextColor="#4A4D5A"
-              className="bg-[#1A1D27] border border-[#2A2D37] text-white rounded-xl px-4 py-3.5 text-base mb-4"
-            />
+            <Text
+              className="text-[10px] font-bold uppercase tracking-widest mb-2"
+              style={{ color: '#3B5070' }}
+            >
+              Station Name
+            </Text>
+            <View
+              className="rounded-2xl px-4 mb-4"
+              style={{ backgroundColor: INPUT_BG, borderWidth: 1, borderColor: BORDER, height: 50 }}
+            >
+              <TextInput
+                value={editName}
+                onChangeText={setEditName}
+                placeholder="e.g. Station 1"
+                placeholderTextColor="#2D4060"
+                style={{ flex: 1, color: '#EDF2FF', fontSize: 15, height: '100%' }}
+              />
+            </View>
 
-            {/* Platform Selector */}
-            <Text className="text-slate-300 text-sm font-semibold mb-3">Platform</Text>
-            <View className="flex-row mb-6">
+            <Text
+              className="text-[10px] font-bold uppercase tracking-widest mb-2"
+              style={{ color: '#3B5070' }}
+            >
+              Zone / Group
+            </Text>
+            <View
+              className="rounded-2xl px-4 mb-5"
+              style={{ backgroundColor: INPUT_BG, borderWidth: 1, borderColor: BORDER, height: 50 }}
+            >
+              <TextInput
+                value={editGroup}
+                onChangeText={setEditGroup}
+                placeholder="e.g. VIP Room, Main Hall"
+                placeholderTextColor="#2D4060"
+                style={{ flex: 1, color: '#EDF2FF', fontSize: 15, height: '100%' }}
+              />
+            </View>
+
+            <Text
+              className="text-[10px] font-bold uppercase tracking-widest mb-3"
+              style={{ color: '#3B5070' }}
+            >
+              Platform
+            </Text>
+            <View className="flex-row mb-6" style={{ gap: 8 }}>
               {platforms.map((p) => {
                 const isSelected = editPlatform === p.key;
                 return (
                   <Pressable
                     key={p.key}
                     onPress={() => setEditPlatform(p.key)}
-                    className={`flex-1 mr-2 last:mr-0 rounded-xl p-4 items-center border ${
-                      isSelected ? 'border-opacity-50' : 'border-[#2A2D37] bg-[#1A1D27]'
-                    }`}
-                    style={
-                      isSelected
-                        ? {
-                            backgroundColor: p.color + '15',
-                            borderColor: p.color + '40',
-                          }
-                        : undefined
-                    }
+                    className="flex-1 rounded-2xl py-3.5 items-center"
+                    style={{
+                      backgroundColor: isSelected ? p.color + '18' : INPUT_BG,
+                      borderWidth: 1,
+                      borderColor: isSelected ? p.color + '50' : BORDER,
+                    }}
                   >
-                    <Text className="text-2xl mb-1">{p.emoji}</Text>
+                    <View className="mb-1.5">
+                      <Ionicons
+                        name={p.icon as any}
+                        size={20}
+                        color={isSelected ? p.color : '#3B5070'}
+                      />
+                    </View>
                     <Text
                       className="font-bold text-xs"
-                      style={{ color: isSelected ? p.color : '#94A3B8' }}
+                      style={{ color: isSelected ? p.color : '#3B5070' }}
                     >
                       {p.label}
                     </Text>
@@ -379,22 +434,26 @@ export default function SlotDetailScreen() {
               })}
             </View>
 
-            {/* Actions */}
-            <View className="flex-row">
+            <View className="flex-row" style={{ gap: 10 }}>
               <Pressable
                 onPress={() => setEditModalVisible(false)}
-                className="flex-1 border border-[#2A2D37] rounded-xl py-3.5 items-center mr-3 active:opacity-80"
+                className="flex-1 rounded-2xl items-center justify-center"
+                style={{ height: 50, backgroundColor: INPUT_BG, borderWidth: 1, borderColor: BORDER }}
               >
-                <Text className="text-slate-400 font-semibold">Cancel</Text>
+                <Text className="font-semibold" style={{ color: '#3B5070' }}>Cancel</Text>
               </Pressable>
               <Pressable
                 onPress={handleUpdateSlot}
                 disabled={updatingSlot}
-                className="flex-1 bg-[#3B82F6] rounded-xl py-3.5 items-center active:opacity-80"
-                style={{ opacity: updatingSlot ? 0.6 : 1 }}
+                className="flex-1 rounded-2xl items-center justify-center"
+                style={{
+                  height: 50,
+                  backgroundColor: '#3B82F6',
+                  opacity: updatingSlot ? 0.6 : 1,
+                }}
               >
                 <Text className="text-white font-bold">
-                  {updatingSlot ? 'Saving...' : 'Save Changes'}
+                  {updatingSlot ? 'Saving…' : 'Save Changes'}
                 </Text>
               </Pressable>
             </View>
@@ -402,7 +461,7 @@ export default function SlotDetailScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Add Game Modal */}
+      {/* ── Add Game Modal ── */}
       <Modal
         visible={modalVisible}
         animationType="slide"
@@ -413,28 +472,55 @@ export default function SlotDetailScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           className="flex-1 justify-end"
         >
-          <View className="bg-[#0F1117] border-t border-[#2A2D37] rounded-t-3xl px-6 pt-6 pb-10">
-            {/* Handle */}
-            <View className="w-10 h-1 bg-[#2A2D37] rounded-full self-center mb-5" />
-
-            <Text className="text-white text-lg font-bold mb-5">Add New Game</Text>
-
-            {/* Game Title */}
-            <Text className="text-slate-300 text-sm font-semibold mb-2">Game Title</Text>
-            <TextInput
-              value={newGameTitle}
-              onChangeText={setNewGameTitle}
-              placeholder="e.g. God of War Ragnarok"
-              placeholderTextColor="#4A4D5A"
-              className="bg-[#1A1D27] border border-[#2A2D37] text-white rounded-xl px-4 py-3.5 text-base mb-4"
-              autoFocus
+          <View
+            className="rounded-t-3xl px-6 pt-5 pb-10"
+            style={{ backgroundColor: SHEET_BG, borderTopWidth: 1, borderTopColor: BORDER }}
+          >
+            <View
+              className="w-10 h-1 rounded-full self-center mb-5"
+              style={{ backgroundColor: BORDER }}
             />
+            <Text className="font-bold text-lg mb-6" style={{ color: '#EDF2FF' }}>
+              Add Game
+            </Text>
 
-            {/* Image Picker */}
-            <Text className="text-slate-300 text-sm font-semibold mb-2">Cover Image</Text>
+            <Text
+              className="text-[10px] font-bold uppercase tracking-widest mb-2"
+              style={{ color: '#3B5070' }}
+            >
+              Game Title
+            </Text>
+            <View
+              className="rounded-2xl px-4 mb-5"
+              style={{ backgroundColor: INPUT_BG, borderWidth: 1, borderColor: BORDER, height: 50 }}
+            >
+              <TextInput
+                value={newGameTitle}
+                onChangeText={setNewGameTitle}
+                placeholder="e.g. God of War Ragnarök"
+                placeholderTextColor="#2D4060"
+                style={{ flex: 1, color: '#EDF2FF', fontSize: 15, height: '100%' }}
+                autoFocus
+              />
+            </View>
+
+            <Text
+              className="text-[10px] font-bold uppercase tracking-widest mb-2"
+              style={{ color: '#3B5070' }}
+            >
+              Cover Image
+            </Text>
             <Pressable
               onPress={pickImage}
-              className="bg-[#1A1D27] border border-[#2A2D37] border-dashed rounded-xl h-44 aspect-[2/3] self-center items-center justify-center mb-6 overflow-hidden"
+              className="self-center items-center justify-center rounded-2xl overflow-hidden mb-6"
+              style={{
+                backgroundColor: INPUT_BG,
+                borderWidth: 1,
+                borderColor: BORDER,
+                borderStyle: 'dashed',
+                width: 100,
+                height: 150,
+              }}
             >
               {newGameImage ? (
                 <Image
@@ -444,32 +530,39 @@ export default function SlotDetailScreen() {
                 />
               ) : (
                 <View className="items-center">
-                  <Ionicons name="camera-outline" size={28} color="#64748B" />
-                  <Text className="text-slate-400 text-xs mt-2 text-center">Tap to select image</Text>
+                  <Ionicons name="camera-outline" size={24} color="#3B5070" />
+                  <Text className="text-[10px] mt-2 text-center" style={{ color: '#3B5070' }}>
+                    Tap to add cover
+                  </Text>
                 </View>
               )}
             </Pressable>
 
-            {/* Actions */}
-            <View className="flex-row">
+            <View className="flex-row" style={{ gap: 10 }}>
               <Pressable
-                onPress={() => {
-                  setModalVisible(false);
-                  setNewGameTitle('');
-                  setNewGameImage(null);
-                }}
-                className="flex-1 border border-[#2A2D37] rounded-xl py-3.5 items-center mr-3 active:opacity-80"
+                onPress={() => { setModalVisible(false); setNewGameTitle(''); setNewGameImage(null); }}
+                className="flex-1 rounded-2xl items-center justify-center"
+                style={{ height: 50, backgroundColor: INPUT_BG, borderWidth: 1, borderColor: BORDER }}
               >
-                <Text className="text-slate-400 font-semibold">Cancel</Text>
+                <Text className="font-semibold" style={{ color: '#3B5070' }}>Cancel</Text>
               </Pressable>
               <Pressable
                 onPress={handleAddGame}
                 disabled={saving}
-                className="flex-1 bg-[#3B82F6] rounded-xl py-3.5 items-center active:opacity-80"
-                style={{ opacity: saving ? 0.6 : 1 }}
+                className="flex-1 rounded-2xl items-center justify-center"
+                style={{
+                  height: 50,
+                  backgroundColor: '#3B82F6',
+                  opacity: saving ? 0.6 : 1,
+                  shadowColor: '#3B82F6',
+                  shadowOffset: { width: 0, height: 3 },
+                  shadowOpacity: 0.3,
+                  shadowRadius: 8,
+                  elevation: 4,
+                }}
               >
                 <Text className="text-white font-bold">
-                  {saving ? 'Saving...' : 'Add Game'}
+                  {saving ? 'Saving…' : 'Add Game'}
                 </Text>
               </Pressable>
             </View>
